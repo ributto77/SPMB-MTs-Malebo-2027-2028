@@ -1061,11 +1061,6 @@ function doGet(e) {
             showToast('Anda telah logout dari mode Admin.', 'info');
         }
 
-        // Helper: Mendapatkan Password Admin aktif
-        function getActiveAdminPassword() {
-            return localStorage.getItem(STORAGE_KEY_ADMIN_PASS) || ADMIN_PASSWORD;
-        }
-
         // Helper: Mendapatkan URL Google Apps Script aktif
         function getActiveScriptUrl() {
             if (HARDCODED_SCRIPT_URL && HARDCODED_SCRIPT_URL.trim().startsWith('https://script.google.com/')) {
@@ -1115,10 +1110,10 @@ function doGet(e) {
             if (loginForm) {
                 loginForm.addEventListener('submit', (e) => {
                     e.preventDefault();
-                    const inputUser = document.getElementById('admin-username-input').value.trim();
-                    const inputPass = document.getElementById('admin-password-input').value;
+                    const inputUser = (document.getElementById('admin-username-input')?.value || '').trim();
+                    const inputPass = (document.getElementById('admin-password-input')?.value || '').trim();
                     const errEl = document.getElementById('login-error-msg');
-                    if (inputUser === getActiveAdminUsername() && inputPass === getActiveAdminPassword()) {
+                    if (inputUser.toLowerCase() === getActiveAdminUsername().toLowerCase() && inputPass === getActiveAdminPassword()) {
                         sessionStorage.setItem(SESSION_KEY_ADMIN, 'true');
                         if (errEl) errEl.classList.add('hidden');
                         document.getElementById('admin-username-input').value = '';
