@@ -881,7 +881,7 @@ function doGet(e) {
         // Data demo awal untuk ditampilkan saat localStorage masih kosong
         const DEFAULT_DEMO_DATA = [
             {
-                noDaftar: 'SPMB-2026-001',
+                noDaftar: 'SPMB-2027-001',
                 waktuDaftar: '25/12/2026, 08.15.00',
                 namaLengkap: 'Ahmad Fauzan',
                 nisn: '0123456789',
@@ -1217,7 +1217,7 @@ function doGet(e) {
                 }
             });
             const nextSeq = String(maxSeq + 1).padStart(3, '0');
-            const noDaftar = 'SPMB-' + now.getFullYear() + '-' + nextSeq;
+            const noDaftar = 'SPMB-2027-' + nextSeq;
             const newRecord = {
                 noDaftar,
                 waktuDaftar: now.toLocaleString('id-ID'),
