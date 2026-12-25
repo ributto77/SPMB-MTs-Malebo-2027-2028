@@ -678,11 +678,27 @@
                         </button>
                     </div>
                     <div class="bg-slate-900 rounded-xl overflow-hidden border border-slate-800">
-                        <pre id="apps-script-code" class="p-4 text-xs text-emerald-300 overflow-x-auto leading-relaxed"><code>// Fungsi POST: Menerima dan menyimpan pendaftar baru ke baris Google Sheets
+                        <pre id="apps-script-code" class="p-4 text-xs text-emerald-300 overflow-x-auto leading-relaxed"><code>// Fungsi POST: Menerima pendaftar baru & perintah hapus dari Dashboard Admin
 function doPost(e) {
   try {
     var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
     var data = JSON.parse(e.postData.contents);
+
+    // Jika perintah hapus data dari Dashboard Admin
+    if (data.action === "delete" && data.noDaftar) {
+      var rows = sheet.getDataRange().getValues();
+      for (var i = rows.length - 1; i >= 1; i--) {
+        if (String(rows[i][1]) === String(data.noDaftar)) {
+          sheet.deleteRow(i + 1);
+          return ContentService
+            .createTextOutput(JSON.stringify({ status: "deleted", noDaftar: data.noDaftar }))
+            .setMimeType(ContentService.MimeType.JSON);
+        }
+      }
+      return ContentService
+        .createTextOutput(JSON.stringify({ status: "not_found" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
 
     // Buat header otomatis jika baris pertama masih kosong
     if (sheet.getLastRow() === 0) {
@@ -865,7 +881,7 @@ function doGet(e) {
         // Data demo awal untuk ditampilkan saat localStorage masih kosong
         const DEFAULT_DEMO_DATA = [
             {
-                noDaftar: 'SPMB-2026-1001',
+                noDaftar: 'SPMB-2026-001',
                 waktuDaftar: '25/12/2026, 08.15.00',
                 namaLengkap: 'Ahmad Fauzan',
                 nisn: '0123456789',
@@ -1189,7 +1205,19 @@ function doGet(e) {
             btn.innerHTML = '<span>Mengirim...</span>';
 
             const now = new Date();
-            const noDaftar = 'SPMB-' + now.getFullYear() + '-' + String(Math.floor(1000 + Math.random() * 9000));
+            const list = getPendaftarData();
+            let maxSeq = 0;
+            list.forEach(item => {
+                if (item.noDaftar) {
+                    const parts = String(item.noDaftar).split('-');
+                    const num = parseInt(parts[parts.length - 1], 10);
+                    if (!isNaN(num) && num < 1000 && num > maxSeq) {
+                        maxSeq = num;
+                    }
+                }
+            });
+            const nextSeq = String(maxSeq + 1).padStart(3, '0');
+            const noDaftar = 'SPMB-' + now.getFullYear() + '-' + nextSeq;
             const newRecord = {
                 noDaftar,
                 waktuDaftar: now.toLocaleString('id-ID'),
@@ -1222,7 +1250,6 @@ function doGet(e) {
                 }
             }
 
-            const list = getPendaftarData();
             list.unshift(newRecord);
             localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(list));
 
@@ -1384,41 +1411,41 @@ function doGet(e) {
             const list = getPendaftarData().filter(item => item.noDaftar !== noDaftar);
             localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(list));
             updateDashboard();
-            showToast('Data pendaftar dihapus dari tampilan lokal.', 'info');
-        }
 
-        function exportToCSV() {
-            const data = getPendaftarData();
-            if (data.length === 0) {
-                showToast('Tidak ada data untuk diexport.', 'error');
-                return;
+            const scriptUrl = getActiveScriptUrl();
+            if (scriptUrl) {
+                fetch(scriptUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'delete', noDaftar: noDaftar })
+                }).then(() => {
+                    showToast('Data dihapus dari aplikasi & perintah hapus dikirim ke Google Sheets.', 'success');
+                }).catch(() => {
+                    showToast('Data dihapus lokal, gagal mengirim perintah hapus ke Sheets.', 'error');
+                });
+            } else {
+                showToast('Data pendaftar dihapus dari tampilan lokal.', 'info');
             }
-            const headers = ['Waktu Daftar', 'No. Pendaftaran', 'Nama Lengkap', 'NISN', 'Jenis Kelamin', 'Tempat Lahir', 'Tanggal Lahir', 'Alamat', 'Asal Sekolah', 'Nama Ortu', 'No. WA', 'Nilai Rapor', 'Catatan'];
-            const rows = data.map(d => [
-                d.waktuDaftar, d.noDaftar, d.namaLengkap, "'" + d.nisn, d.jenisKelamin,
-                d.tempatLahir, d.tanggalLahir, d.alamat, d.asalSekolah, d.namaOrtu,
-                "'" + d.noHp, d.nilaiRapor, d.catatan
-            ].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(','));
-            const csv = [headers.join(','), ...rows].join('\n');
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = 'Data_SPMB.csv';
-            a.click();
-            showToast('File CSV berhasil diunduh!', 'success');
         }
 
-        // Tab Bagikan Link & QR Code
         function initShareTab() {
-            // Pastikan link yang dibagikan & QR Code selalu link bersih untuk peserta (tanpa ?admin)
-            const url = window.location.origin + window.location.pathname;
-            const input = document.getElementById('share-url-input');
-            if (input) input.value = url;
-
+            const shareUrlInput = document.getElementById('share-url-input');
             const qrContainer = document.getElementById('qrcode');
+            const cleanUrl = window.location.origin + window.location.pathname;
+            if (shareUrlInput) {
+                shareUrlInput.value = cleanUrl;
+            }
             if (qrContainer && typeof QRCode !== 'undefined') {
                 qrContainer.innerHTML = '';
-                new QRCode(qrContainer, { text: url, width: 180, height: 180 });
+                new QRCode(qrContainer, {
+                    text: cleanUrl,
+                    width: 180,
+                    height: 180,
+                    colorDark: '#065f46',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.H
+                });
             }
         }
 
